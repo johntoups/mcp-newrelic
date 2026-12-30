@@ -7,9 +7,9 @@ Handles applications, performance metrics, error tracking, and infrastructure mo
 import logging
 from typing import Any
 
-from ..types import ApiError
+from ..types import ApiError, PaginatedResult
 from ..utils.error_handling import API_ERRORS, handle_api_error
-from ..utils.graphql_helpers import escape_nrql_string, extract_nrql_results
+from ..utils.graphql_helpers import escape_nrql_string, extract_nested_data, extract_nrql_results
 from .base_client import BaseNewRelicClient
 
 logger = logging.getLogger(__name__)
@@ -156,3 +156,75 @@ class MonitoringClient:
             )
 
         return await self._query_nrql_with_fallback(account_id, primary, fallback, "get deployments")
+
+    async def _get_log_configuration_rules(
+        self, account_id: str, query: str, rules_key: str, operation: str
+    ) -> PaginatedResult | ApiError:
+        """Fetch one rule list from logConfigurations, leaving out soft-deleted rules."""
+        try:
+            result = await self._base.execute_graphql(query, {"accountId": int(account_id)})
+            rules = extract_nested_data(result, ["data", "actor", "account", "logConfigurations", rules_key])
+            if not isinstance(rules, list):
+                # A null or missing list is not the same as an account with no rules.
+                return ApiError(f"{operation} failed: New Relic returned no {rules_key} list")
+            live_rules = [rule for rule in rules if not rule.get("deleted")]
+            return PaginatedResult(items=live_rules, total_count=len(live_rules))
+        except API_ERRORS as e:
+            return handle_api_error(operation, e)
+
+    async def get_parsing_rules(self, account_id: str) -> PaginatedResult | ApiError:
+        """Get all live log parsing rules for the account"""
+        # Parsing rules have no "name" field; the New Relic UI's Name column is "description".
+        query = """
+        query($accountId: Int!) {
+          actor {
+            account(id: $accountId) {
+              logConfigurations {
+                parsingRules {
+                  id
+                  description
+                  enabled
+                  deleted
+                  attribute
+                  nrql
+                  lucene
+                  grok
+                  createdBy {
+                    name
+                  }
+                  updatedAt
+                }
+              }
+            }
+          }
+        }
+        """
+        return await self._get_log_configuration_rules(account_id, query, "parsingRules", "get parsing rules")
+
+    async def get_data_partition_rules(self, account_id: str) -> PaginatedResult | ApiError:
+        """Get all live log data partition rules for the account"""
+        query = """
+        query($accountId: Int!) {
+          actor {
+            account(id: $accountId) {
+              logConfigurations {
+                dataPartitionRules {
+                  id
+                  targetDataPartition
+                  description
+                  enabled
+                  deleted
+                  retentionPolicy
+                  nrql
+                  createdBy {
+                    name
+                  }
+                }
+              }
+            }
+          }
+        }
+        """
+        return await self._get_log_configuration_rules(
+            account_id, query, "dataPartitionRules", "get data partition rules"
+        )

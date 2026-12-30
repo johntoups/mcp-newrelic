@@ -127,6 +127,24 @@ def get_monitoring_tools() -> list[Tool]:
                 },
             },
         ),
+        Tool(
+            name="list_parsing_rules",
+            description=(
+                "List all log parsing rules in the account with their IDs, NRQL, and Grok patterns. "
+                "Deleted rules are left out. To import one into Terraform as newrelic_log_parsing_rule, "
+                "use the ID on its own, without an account ID prefix."
+            ),
+            inputSchema={"type": "object", "properties": {}},
+        ),
+        Tool(
+            name="list_data_partition_rules",
+            description=(
+                "List all log data partition rules in the account with their IDs, target partitions, "
+                "retention policies, and NRQL. Deleted rules are left out. To import one into Terraform as "
+                "newrelic_data_partition_rule, use the ID on its own, without an account ID prefix."
+            ),
+            inputSchema={"type": "object", "properties": {}},
+        ),
     ]
 
 

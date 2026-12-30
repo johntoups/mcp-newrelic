@@ -32,6 +32,8 @@ def mock_client():
     client.monitoring.get_infrastructure_hosts = AsyncMock()
     client.monitoring.get_alert_violations = AsyncMock()
     client.monitoring.get_deployments = AsyncMock()
+    client.monitoring.get_parsing_rules = AsyncMock()
+    client.monitoring.get_data_partition_rules = AsyncMock()
 
     client.alerts = MagicMock()
     client.alerts.get_alert_policies = AsyncMock()

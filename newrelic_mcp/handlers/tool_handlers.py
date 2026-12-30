@@ -60,6 +60,8 @@ from .strategies.monitoring import (
     DeploymentsHandler,
     IncidentsHandler,
     InfrastructureHandler,
+    ListDataPartitionRulesHandler,
+    ListParsingRulesHandler,
     QueryNRQLHandler,
 )
 
@@ -80,6 +82,8 @@ class ToolHandlers:
             "get_infrastructure_hosts": InfrastructureHandler(client, config),
             "get_alert_violations": AlertViolationsHandler(client, config),
             "get_deployments": DeploymentsHandler(client, config),
+            "list_parsing_rules": ListParsingRulesHandler(client, config),
+            "list_data_partition_rules": ListDataPartitionRulesHandler(client, config),
             "get_dashboards": GetDashboardsHandler(client, config),
             "create_dashboard": CreateDashboardHandler(client, config),
             "add_widget_to_dashboard": AddWidgetHandler(client, config),

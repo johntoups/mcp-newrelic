@@ -167,3 +167,68 @@ class DeploymentsHandler(ToolHandlerStrategy):
         if description:
             text += f"  Description: {description}\n"
         return text + "\n"
+
+
+def _format_log_rule(title: str, fields: list[tuple[str, Any]]) -> str:
+    """Format a log configuration rule, skipping fields New Relic left empty."""
+    lines = [f"- **{title}**"]
+    lines.extend(f"  {label}: {value}" for label, value in fields if value not in (None, ""))
+    return "\n".join(lines) + "\n\n"
+
+
+class ListParsingRulesHandler(ToolHandlerStrategy):
+    """Handler for listing log parsing rules"""
+
+    async def handle(self, _arguments: dict[str, Any], account_id: str) -> list[TextContent]:
+        result = await self.client.monitoring.get_parsing_rules(account_id)
+        return self._handle_list_response(
+            result,
+            error_context="listing log parsing rules",
+            empty_message="No log parsing rules found.",
+            item_noun="log parsing rules",
+            format_item=self._format_rule,
+        )
+
+    @staticmethod
+    def _format_rule(rule: dict[str, Any]) -> str:
+        return _format_log_rule(
+            rule.get("description") or "(no description)",
+            [
+                ("ID", rule.get("id")),
+                ("Enabled", rule.get("enabled")),
+                ("Attribute", rule.get("attribute")),
+                ("NRQL", rule.get("nrql")),
+                ("Lucene", rule.get("lucene")),
+                ("Grok", rule.get("grok")),
+                ("Created by", (rule.get("createdBy") or {}).get("name")),
+                ("Updated", rule.get("updatedAt")),
+            ],
+        )
+
+
+class ListDataPartitionRulesHandler(ToolHandlerStrategy):
+    """Handler for listing log data partition rules"""
+
+    async def handle(self, _arguments: dict[str, Any], account_id: str) -> list[TextContent]:
+        result = await self.client.monitoring.get_data_partition_rules(account_id)
+        return self._handle_list_response(
+            result,
+            error_context="listing log data partition rules",
+            empty_message="No log data partition rules found.",
+            item_noun="log data partition rules",
+            format_item=self._format_rule,
+        )
+
+    @staticmethod
+    def _format_rule(rule: dict[str, Any]) -> str:
+        return _format_log_rule(
+            rule.get("targetDataPartition") or "(no target partition)",
+            [
+                ("ID", rule.get("id")),
+                ("Enabled", rule.get("enabled")),
+                ("Description", rule.get("description")),
+                ("Retention policy", rule.get("retentionPolicy")),
+                ("NRQL", rule.get("nrql")),
+                ("Created by", (rule.get("createdBy") or {}).get("name")),
+            ],
+        )

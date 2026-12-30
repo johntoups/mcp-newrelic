@@ -2,6 +2,8 @@
 
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from newrelic_mcp.client.monitoring_client import MonitoringClient
 from newrelic_mcp.types import ApiError
 
@@ -9,6 +11,7 @@ from newrelic_mcp.types import ApiError
 def _make_client() -> MonitoringClient:
     base = MagicMock()
     base.query_nrql = AsyncMock()
+    base.execute_graphql = AsyncMock()
     return MonitoringClient(base)
 
 
@@ -167,3 +170,67 @@ class TestGetDeployments:
         client._base.query_nrql = AsyncMock(side_effect=ValueError("fail"))
         result = await client.get_deployments("1234567", None, 168)
         assert isinstance(result, ApiError)
+
+
+@pytest.mark.parametrize(
+    ("method", "rules_key"),
+    [("get_parsing_rules", "parsingRules"), ("get_data_partition_rules", "dataPartitionRules")],
+)
+class TestLogConfigurationRules:
+    @staticmethod
+    def _response(log_configurations: dict | None) -> dict:
+        return {"data": {"actor": {"account": {"logConfigurations": log_configurations}}}}
+
+    async def test_returns_live_rules_only(self, method, rules_key):
+        client = _make_client()
+        rules = [{"id": "1", "deleted": False}, {"id": "2", "deleted": True}, {"id": "3", "deleted": False}]
+        client._base.execute_graphql.return_value = self._response({rules_key: rules})
+        result = await getattr(client, method)("1234567")
+        assert [rule["id"] for rule in result.items] == ["1", "3"]
+        assert result.total_count == 2
+
+    async def test_queries_the_requested_account_and_rule_list(self, method, rules_key):
+        client = _make_client()
+        client._base.execute_graphql.return_value = self._response({rules_key: []})
+        await getattr(client, method)("1234567")
+        query, variables = client._base.execute_graphql.call_args.args
+        assert "logConfigurations" in query
+        assert rules_key in query
+        assert "deleted" in query
+        assert variables == {"accountId": 1234567}
+
+    async def test_no_rules_is_an_empty_result(self, method, rules_key):
+        client = _make_client()
+        client._base.execute_graphql.return_value = self._response({rules_key: []})
+        result = await getattr(client, method)("1234567")
+        assert result.items == []
+
+    @pytest.mark.parametrize("missing", ["configurations", "rules"])
+    async def test_null_response_is_an_error_not_an_empty_account(self, method, rules_key, missing):
+        client = _make_client()
+        client._base.execute_graphql.return_value = self._response(
+            None if missing == "configurations" else {rules_key: None}
+        )
+        result = await getattr(client, method)("1234567")
+        assert isinstance(result, ApiError)
+        assert rules_key in result.message
+
+
+@pytest.mark.parametrize("method", ["get_parsing_rules", "get_data_partition_rules"])
+async def test_log_rule_api_failure_is_an_error(method):
+    client = _make_client()
+    client._base.execute_graphql.side_effect = ValueError("GraphQL query failed")
+    result = await getattr(client, method)("1234567")
+    assert isinstance(result, ApiError)
+    assert "GraphQL query failed" in result.message
+
+
+class TestParsingRulesQuery:
+    async def test_asks_for_description_not_name(self):
+        """LogConfigurationsParsingRule has no name field; asking for one fails the whole query."""
+        client = _make_client()
+        client._base.execute_graphql.return_value = {}
+        await client.get_parsing_rules("1234567")
+        fields = client._base.execute_graphql.call_args.args[0].split("parsingRules {")[1].split("createdBy")[0].split()
+        assert "description" in fields
+        assert "name" not in fields

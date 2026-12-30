@@ -9,9 +9,13 @@ from newrelic_mcp.handlers.strategies.monitoring import (
     DeploymentsHandler,
     IncidentsHandler,
     InfrastructureHandler,
+    ListDataPartitionRulesHandler,
+    ListParsingRulesHandler,
     QueryNRQLHandler,
 )
-from newrelic_mcp.types import ApiError, ToolError
+from newrelic_mcp.handlers.tool_definitions import get_all_tools
+from newrelic_mcp.handlers.tool_handlers import ToolHandlers
+from newrelic_mcp.types import ApiError, PaginatedResult, ToolError
 from newrelic_mcp.validators import ValidationError
 
 
@@ -152,3 +156,85 @@ class TestDeploymentsHandler:
         assert "MyApp" in result[0].text
         assert "abc123" in result[0].text
         assert "v2 release" in result[0].text
+
+
+class TestListParsingRulesHandler:
+    async def test_formats_rule(self, mock_client, config):
+        mock_client.monitoring.get_parsing_rules.return_value = PaginatedResult(
+            items=[
+                {
+                    "id": "101",
+                    "description": "nginx access logs",
+                    "enabled": False,
+                    "attribute": "message",
+                    "nrql": "SELECT * FROM Log WHERE logtype = 'nginx'",
+                    "lucene": "",
+                    "grok": "%{IP:client}",
+                    "createdBy": {"name": "Pat Example"},
+                    "updatedAt": "2026-01-01T00:00:00Z",
+                }
+            ]
+        )
+        text = (await ListParsingRulesHandler(mock_client, config).handle({}, "1234567"))[0].text
+        assert "Found 1 log parsing rules" in text
+        assert "**nginx access logs**" in text
+        assert "ID: 101" in text
+        assert "Enabled: False" in text
+        assert "Grok: %{IP:client}" in text
+        assert "Created by: Pat Example" in text
+        assert "Lucene" not in text
+
+    async def test_missing_optional_fields(self, mock_client, config):
+        mock_client.monitoring.get_parsing_rules.return_value = PaginatedResult(
+            items=[{"id": "101", "description": None, "createdBy": None}]
+        )
+        text = (await ListParsingRulesHandler(mock_client, config).handle({}, "1234567"))[0].text
+        assert "(no description)" in text
+        assert "ID: 101" in text
+
+    async def test_empty(self, mock_client, config):
+        mock_client.monitoring.get_parsing_rules.return_value = PaginatedResult()
+        text = (await ListParsingRulesHandler(mock_client, config).handle({}, "1234567"))[0].text
+        assert text == "No log parsing rules found."
+
+    async def test_error(self, mock_client, config):
+        mock_client.monitoring.get_parsing_rules.return_value = ApiError("boom")
+        text = (await ListParsingRulesHandler(mock_client, config).handle({}, "1234567"))[0].text
+        assert text == "Error: listing log parsing rules: boom"
+
+
+class TestListDataPartitionRulesHandler:
+    async def test_formats_rule(self, mock_client, config):
+        mock_client.monitoring.get_data_partition_rules.return_value = PaginatedResult(
+            items=[
+                {
+                    "id": "202",
+                    "targetDataPartition": "Log_Example",
+                    "enabled": True,
+                    "description": "Example partition",
+                    "retentionPolicy": "STANDARD",
+                    "nrql": "logtype = 'example'",
+                    "createdBy": {"name": "Pat Example"},
+                }
+            ]
+        )
+        text = (await ListDataPartitionRulesHandler(mock_client, config).handle({}, "1234567"))[0].text
+        assert "**Log_Example**" in text
+        assert "ID: 202" in text
+        assert "Retention policy: STANDARD" in text
+        assert "NRQL: logtype = 'example'" in text
+
+    async def test_empty(self, mock_client, config):
+        mock_client.monitoring.get_data_partition_rules.return_value = PaginatedResult()
+        text = (await ListDataPartitionRulesHandler(mock_client, config).handle({}, "1234567"))[0].text
+        assert text == "No log data partition rules found."
+
+    async def test_error(self, mock_client, config):
+        mock_client.monitoring.get_data_partition_rules.return_value = ApiError("boom")
+        text = (await ListDataPartitionRulesHandler(mock_client, config).handle({}, "1234567"))[0].text
+        assert text == "Error: listing log data partition rules: boom"
+
+
+def test_every_defined_tool_has_a_handler(mock_client, config):
+    defined = {tool.name for tool in get_all_tools()}
+    assert defined == set(ToolHandlers(mock_client, config)._strategies)

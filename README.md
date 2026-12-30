@@ -141,6 +141,8 @@ export NEW_RELIC_TIMEOUT="30"
 - **`get_infrastructure_hosts`**: Infrastructure host metrics (CPU, memory, disk)
 - **`get_alert_violations`**: Recent alert violations and status
 - **`get_deployments`**: Deployment markers and impact analysis
+- **`list_parsing_rules`**: List all log parsing rules with IDs, NRQL, and Grok patterns
+- **`list_data_partition_rules`**: List all log data partition rules with target partitions and retention policies
 
 ### Dashboard Management
 - **`get_dashboards`**: List and search dashboards with filtering
