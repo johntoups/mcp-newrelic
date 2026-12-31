@@ -288,33 +288,22 @@ For detailed development information, see [**DEVELOPMENT.md**](DEVELOPMENT.md).
 # 1. Create alert policy
 create_alert_policy(name="High CPU Usage Policy")
 
-# 2. Create NRQL condition  
+# 2. Create NRQL condition
 create_nrql_condition(
     policy_id="policy-id-from-step-1",
     name="High CPU Alert",
     nrql_query="SELECT average(cpuPercent) FROM SystemSample",
-    threshold=80
+    threshold=80,
 )
 
 # 3. Create notification destination
-create_notification_destination(
-    name="Team Email",
-    type="EMAIL", 
-    properties={"email": "alerts@company.com"}
-)
+create_notification_destination(name="Team Email", type="EMAIL", properties={"email": "alerts@company.com"})
 
 # 4. Create notification channel
-create_notification_channel(
-    name="CPU Alert Channel",
-    destination_id="destination-id-from-step-3",
-    type="EMAIL"
-)
+create_notification_channel(name="CPU Alert Channel", destination_id="destination-id-from-step-3", type="EMAIL")
 
 # 5. Create workflow
-create_workflow(
-    name="CPU Alert Workflow",
-    channel_ids=["channel-id-from-step-4"]
-)
+create_workflow(name="CPU Alert Workflow", channel_ids=["channel-id-from-step-4"])
 ```
 
 ## Requirements
